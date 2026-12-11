@@ -1,0 +1,169 @@
+@import "tailwindcss";
+
+@layer base {
+  :root {
+    --font-display: 'Cinzel', Georgia, serif;
+    --font-serif: 'Cormorant Garamond', Georgia, serif;
+    --font-mono: 'JetBrains Mono', ui-monospace, monospace;
+  }
+
+  body {
+    font-family: var(--font-serif);
+    background-color: #23170e;
+    color: #281b10;
+    margin: 0;
+  }
+
+  h1, h2, h3, .font-display {
+    font-family: var(--font-display);
+  }
+
+  .font-mono-tabular {
+    font-family: var(--font-mono);
+    font-variant-numeric: tabular-nums;
+  }
+}
+
+.parchment-sheet {
+  background: linear-gradient(180deg, #f5e9cc 0%, #ead6aa 100%);
+  border: 2px solid #3c2917;
+  box-shadow:
+    inset 0 0 24px rgba(139, 95, 43, 0.18),
+    0 10px 28px rgba(12, 7, 3, 0.45);
+}
+
+.parchment-inset {
+  background: rgba(255, 249, 234, 0.55);
+  border: 1px solid #8c6d46;
+}
+
+.wax-button {
+  background: linear-gradient(180deg, #a22d28 0%, #7d1e1a 100%);
+  border: 1.5px solid #2b1610;
+  color: #f8eed6;
+  box-shadow: inset 0 1px 0 rgba(255, 232, 200, 0.28), 0 2px 6px rgba(20, 10, 5, 0.35);
+}
+
+.wax-button:hover:not(:disabled) {
+  background: linear-gradient(180deg, #b53630 0%, #8e241f 100%);
+}
+
+.brass-button {
+  background: linear-gradient(180deg, #d7aa4e 0%, #b5842a 100%);
+  border: 1.5px solid #3b2812;
+  color: #231609;
+  box-shadow: inset 0 1px 0 rgba(255, 248, 220, 0.4), 0 2px 5px rgba(20, 10, 5, 0.25);
+}
+
+.brass-button:hover:not(:disabled) {
+  background: linear-gradient(180deg, #e2b860 0%, #c49234 100%);
+}
+
+::-webkit-scrollbar {
+  width: 6px;
+  height: 6px;
+}
+
+::-webkit-scrollbar-track {
+  background: rgba(60, 41, 23, 0.12);
+}
+
+::-webkit-scrollbar-thumb {
+  background: rgba(92, 65, 36, 0.4);
+  border-radius: 3px;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+  }
+}
+
+/* CYBERPUMP: METROPOLIS 2099 ANIMATION & FX */
+@keyframes cyberDieHoverA {
+  0%, 100% { transform: translateY(0px) rotate(-3deg); }
+  50% { transform: translateY(-4px) rotate(3deg); }
+}
+
+@keyframes cyberDieHoverB {
+  0%, 100% { transform: translateY(-2px) rotate(3deg); }
+  50% { transform: translateY(2px) rotate(-3deg); }
+}
+
+@keyframes cyberDieSlam {
+  0% { transform: scale(1.38) translateY(-18px) rotate(22deg); }
+  55% { transform: scale(0.92) translateY(3px) rotate(-4deg); }
+  80% { transform: scale(1.05) translateY(-1px) rotate(1deg); }
+  100% { transform: scale(1) translateY(0) rotate(0deg); }
+}
+
+@keyframes cyberRippleOut {
+  0% { transform: scale(0.25); opacity: 0.95; }
+  100% { transform: scale(2.4); opacity: 0; }
+}
+
+@keyframes cyberArcSnap {
+  0%, 100% { opacity: 0.15; }
+  20%, 60% { opacity: 1; }
+  40%, 80% { opacity: 0.45; }
+}
+
+@keyframes cyberGlitchTear {
+  0% { filter: none; transform: translate(0, 0); }
+  15% { filter: drop-shadow(-5px 0 0 rgba(236, 72, 153, 0.85)) drop-shadow(5px 0 0 rgba(56, 189, 248, 0.85)); transform: translate(-3px, 1px); }
+  30% { filter: drop-shadow(6px 0 0 rgba(236, 72, 153, 0.9)) drop-shadow(-6px 0 0 rgba(56, 189, 248, 0.9)); transform: translate(4px, -2px); }
+  50% { filter: drop-shadow(-4px 0 0 rgba(236, 72, 153, 0.7)) drop-shadow(4px 0 0 rgba(56, 189, 248, 0.7)); transform: translate(-2px, 0); }
+  75% { filter: drop-shadow(2px 0 0 rgba(236, 72, 153, 0.4)); transform: translate(1px, 1px); }
+  100% { filter: none; transform: translate(0, 0); }
+}
+
+@keyframes cyberLaserSlam {
+  0% { transform: scaleY(0.08) translateY(-30px); opacity: 0.3; }
+  65% { transform: scaleY(1.06) translateY(2px); opacity: 1; }
+  100% { transform: scaleY(1) translateY(0); opacity: 1; }
+}
+
+@keyframes cyberBeamPrint {
+  0% { opacity: 0; transform: scaleY(0.2); }
+  30% { opacity: 0.95; transform: scaleY(1); }
+  100% { opacity: 0; transform: scaleY(1); }
+}
+
+@keyframes cyberHoloCoin {
+  0% { transform: translateY(0px) scale(0.7) rotateY(0deg); opacity: 0; }
+  20% { opacity: 1; }
+  100% { transform: translateY(-68px) scale(1.15) rotateY(360deg); opacity: 0; }
+}
+
+@keyframes cyberCenterProj {
+  0% { opacity: 0; transform: scale(0.65) translateY(14px); }
+  18% { opacity: 1; transform: scale(1.06) translateY(0); }
+  80% { opacity: 1; transform: scale(1) translateY(-4px); }
+  100% { opacity: 0; transform: scale(0.95) translateY(-14px); }
+}
+
+@keyframes cyberFadeTrack {
+  0% { opacity: 0.9; transform: scale(1); }
+  100% { opacity: 0; transform: scale(1.15); }
+}
+
+@keyframes cyberHaloSpin {
+  0% { transform: rotate(0deg); }
+  100% { transform: rotate(360deg); }
+}
+
+.cyber-die-hover-a { animation: cyberDieHoverA 2.8s ease-in-out infinite; }
+.cyber-die-hover-b { animation: cyberDieHoverB 2.8s ease-in-out infinite; }
+.cyber-die-slam { animation: cyberDieSlam 0.45s cubic-bezier(0.2, 0.9, 0.25, 1) forwards; }
+.cyber-ripple { animation: cyberRippleOut 0.85s ease-out forwards; transform-box: fill-box; transform-origin: center; }
+.cyber-arc-snap { animation: cyberArcSnap 0.45s ease-in-out 2; }
+.cyber-glitch-tear { animation: cyberGlitchTear 0.48s steps(2) 1; }
+.cyber-laser-slam { animation: cyberLaserSlam 0.36s cubic-bezier(0.2, 0.9, 0.3, 1) forwards; transform-box: fill-box; transform-origin: top center; }
+.cyber-beam-print { animation: cyberBeamPrint 0.75s ease-out forwards; transform-box: fill-box; transform-origin: bottom center; }
+.cyber-holo-coin { animation: cyberHoloCoin 1.1s ease-out forwards; transform-box: fill-box; transform-origin: center; }
+.cyber-center-proj { animation: cyberCenterProj 1.75s ease-out forwards; transform-box: fill-box; transform-origin: center; }
+.cyber-fade-track { animation: cyberFadeTrack 1.8s ease-out forwards; transform-box: fill-box; transform-origin: center; }
+.cyber-halo-spin { animation: cyberHaloSpin 4s linear infinite; transform-box: fill-box; transform-origin: center; }
+
