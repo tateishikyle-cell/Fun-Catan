@@ -3,7 +3,7 @@ import { BookOpen, Check, Copy, Crown, Users, Wifi } from 'lucide-react';
 import { NOBLE_PRESETS } from '../constants/gameData.ts';
 import type { PlayerConfigInput } from '../engine/gameEngine.ts';
 import type { GameMode, HouseRules } from '../types/game.ts';
-import type { LiveRoomInfo } from '../types/network.ts';
+import type { GameId, LiveRoomInfo } from '../types/network.ts';
 
 type MenuTab = 'solo' | 'hotseat' | 'live';
 
@@ -31,7 +31,7 @@ interface TitleLobbyProps {
   }) => void;
   onStartLiveRoomGame: () => void;
   onOpenRules: () => void;
-  onSwitchGame?: () => void;
+  onSwitchGame?: (target: GameId) => void;
 }
 
 export const TitleLobby: React.FC<TitleLobbyProps> = ({
@@ -180,13 +180,29 @@ export const TitleLobby: React.FC<TitleLobbyProps> = ({
               <span>Read Complete Rules</span>
             </button>
             {!liveRoom && onSwitchGame ? (
-              <button
-                type="button"
-                onClick={onSwitchGame}
-                className="px-3 py-1 rounded brass-button text-xs font-bold cursor-pointer whitespace-nowrap shrink-0"
-              >
-                Play Cyberpump 2099
-              </button>
+              <div className="flex flex-wrap items-center gap-2">
+                <button
+                  type="button"
+                  onClick={() => onSwitchGame('ironkeep')}
+                  className="px-3 py-1 rounded wax-button text-xs font-bold cursor-pointer whitespace-nowrap shrink-0"
+                >
+                  Ironkeep Siege
+                </button>
+                <button
+                  type="button"
+                  onClick={() => onSwitchGame('skeld')}
+                  className="px-3 py-1 rounded wax-button text-xs font-bold cursor-pointer whitespace-nowrap shrink-0"
+                >
+                  Risk: The Skeld
+                </button>
+                <button
+                  type="button"
+                  onClick={() => onSwitchGame('cyberpump')}
+                  className="px-3 py-1 rounded brass-button text-xs font-bold cursor-pointer whitespace-nowrap shrink-0"
+                >
+                  Cyberpump 2099
+                </button>
+              </div>
             ) : (
               <span className="text-xs font-semibold text-[#6b5033]">
                 Live memory · No storage

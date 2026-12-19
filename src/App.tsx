@@ -104,11 +104,50 @@ import {
 } from './cyberpump/engine.ts';
 import type { CyberPlayerInput } from './cyberpump/engine.ts';
 import type { CyberGameState } from './cyberpump/types.ts';
+import { SkeldGameView } from './skeld/SkeldGameView.tsx';
+import {
+  armCameraWatch,
+  claimTerritory,
+  createSkeldGame,
+  deployInitialTroop,
+  deployReinforcement,
+  endSkeldPhaseOrTurn,
+  fortifyTroops,
+  getActiveSkeldPlayer,
+  moveConqueredTroops,
+  quickAutoSetup,
+  resolveAttackRoll,
+  stepSkeldAi,
+  toggleConquestMode,
+  tradeCardSet,
+} from './skeld/engine.ts';
+import type { SkeldPlayerInput } from './skeld/engine.ts';
+import type {
+  SkeldGameMode,
+  SkeldGameState,
+  SkeldRulesConfig,
+} from './skeld/types.ts';
+import { IronGameView } from './ironkeep/IronGameView.tsx';
+import {
+  banishAllEnemies,
+  clearIronkeepLayout,
+  clearQueuedSpawns,
+  createIronkeepGame,
+  placeIronBlock,
+  queueSandboxOrWarlordSpawn,
+  removeIronBlock,
+  restoreFortifications,
+  runIronkeepRound,
+  toggleSandboxSetting,
+} from './ironkeep/engine.ts';
+import type { IronGameMode, IronKeepState } from './ironkeep/types.ts';
 import type {
   ClientAction,
   CyberAction,
   GameId,
+  IronAction,
   LiveRoomInfo,
+  SkeldAction,
   WsClientMessage,
   WsServerMessage,
 } from './types/network.ts';
@@ -156,7 +195,7 @@ export default function App() {
     return (params.get('room') || '').toUpperCase().slice(0, 6);
   });
 
-  const [activeGame, setActiveGame] = useState<GameId>('cyberpump');
+  const [activeGame, setActiveGame] = useState<GameId>('ironkeep');
 
   const [localGame, setLocalGame] = useState<GameState | null>(null);
   const [lastLocalConfig, setLastLocalConfig] = useState<{
@@ -171,12 +210,24 @@ export default function App() {
     playerConfigs: CyberPlayerInput[];
   } | null>(null);
 
+  const [localSkeld, setLocalSkeld] = useState<SkeldGameState | null>(null);
+  const [lastLocalSkeldConfig, setLastLocalSkeldConfig] = useState<{
+    mode: SkeldGameMode;
+    playerConfigs: SkeldPlayerInput[];
+    rules: SkeldRulesConfig;
+  } | null>(null);
+
+  const [localIron, setLocalIron] = useState<IronKeepState | null>(null);
+  const [lastLocalIronMode, setLastLocalIronMode] = useState<IronGameMode>('campaign');
+
   const wsRef = useRef<WebSocket | null>(null);
   const [wsConnected, setWsConnected] = useState(false);
   const [liveRoom, setLiveRoom] = useState<LiveRoomInfo | null>(null);
   const [myLiveSeatIndex, setMyLiveSeatIndex] = useState<number | null>(null);
   const [liveGame, setLiveGame] = useState<GameState | null>(null);
   const [liveCyber, setLiveCyber] = useState<CyberGameState | null>(null);
+  const [liveSkeld, setLiveSkeld] = useState<SkeldGameState | null>(null);
+  const [liveIron, setLiveIron] = useState<IronKeepState | null>(null);
   const [liveError, setLiveError] = useState<string | null>(null);
 
   const [buildMode, setBuildMode] = useState<BuildMode>(null);
@@ -187,8 +238,12 @@ export default function App() {
 
   const isLiveMatch = Boolean(liveRoom && liveGame);
   const isLiveCyberMatch = Boolean(liveRoom && liveCyber);
+  const isLiveSkeldMatch = Boolean(liveRoom && liveSkeld);
+  const isLiveIronMatch = Boolean(liveRoom && liveIron);
   const game = isLiveMatch ? liveGame : localGame;
   const cyberGame = isLiveCyberMatch ? liveCyber : localCyber;
+  const skeldGame = isLiveSkeldMatch ? liveSkeld : localSkeld;
+  const ironGame = isLiveIronMatch ? liveIron : localIron;
 
   useEffect(() => {
     let closedByCleanup = false;
@@ -213,6 +268,8 @@ export default function App() {
             setMyLiveSeatIndex(msg.mySeatIndex);
             setLiveGame(msg.gameState);
             setLiveCyber(msg.cyberState);
+            setLiveSkeld(msg.skeldState);
+            setLiveIron(msg.ironState);
             setLiveError(null);
           } else if (msg.type === 'ERROR') {
             setLiveError(msg.message);
@@ -221,6 +278,8 @@ export default function App() {
             setMyLiveSeatIndex(null);
             setLiveGame(null);
             setLiveCyber(null);
+            setLiveSkeld(null);
+            setLiveIron(null);
             setLiveError(msg.reason);
           }
         } catch {
@@ -298,6 +357,19 @@ export default function App() {
     return () => clearTimeout(timer);
   }, [isLiveCyberMatch, localCyber]);
 
+  useEffect(() => {
+    if (isLiveSkeldMatch || !localSkeld) return;
+    if (localSkeld.phase === 'GAME_OVER') return;
+    const active = getActiveSkeldPlayer(localSkeld);
+    if (active.isHuman) return;
+
+    const timer = setTimeout(() => {
+      setLocalSkeld((prev) => (prev ? stepSkeldAi(prev) : prev));
+    }, 520);
+
+    return () => clearTimeout(timer);
+  }, [isLiveSkeldMatch, localSkeld]);
+
   const prevPhaseRef = useRef<string | null>(null);
   useEffect(() => {
     if (!game) {
@@ -329,6 +401,20 @@ export default function App() {
       prevCyberPhaseRef.current = cyberGame.phase;
     }
   }, [cyberGame]);
+
+  const prevSkeldPhaseRef = useRef<string | null>(null);
+  useEffect(() => {
+    if (!skeldGame) {
+      prevSkeldPhaseRef.current = null;
+      return;
+    }
+    if (prevSkeldPhaseRef.current !== skeldGame.phase) {
+      if (skeldGame.phase === 'GAME_OVER') {
+        soundFX.victoryFanfare();
+      }
+      prevSkeldPhaseRef.current = skeldGame.phase;
+    }
+  }, [skeldGame]);
 
   useEffect(() => {
     setBuildMode(null);
@@ -496,6 +582,95 @@ export default function App() {
     [isLiveCyberMatch, liveRoom, clientId, sendWs]
   );
 
+  const dispatchSkeldAction = useCallback(
+    (action: SkeldAction) => {
+      if (isLiveSkeldMatch && liveRoom) {
+        sendWs({
+          type: 'SKELD_ACTION',
+          clientId,
+          roomCode: liveRoom.code,
+          action,
+        });
+        return;
+      }
+
+      setLocalSkeld((prev) => {
+        if (!prev) return prev;
+        const active = getActiveSkeldPlayer(prev);
+        switch (action.type) {
+          case 'SKELD_CLAIM_TERRITORY':
+            return claimTerritory(prev, active.id, action.territoryId);
+          case 'SKELD_DEPLOY_INITIAL':
+            return deployInitialTroop(prev, active.id, action.territoryId, action.count);
+          case 'SKELD_QUICK_SETUP':
+            return quickAutoSetup(prev);
+          case 'SKELD_TRADE_CARDS':
+            return tradeCardSet(prev, active.id, action.cardIds);
+          case 'SKELD_DEPLOY_REINFORCEMENT':
+            return deployReinforcement(prev, active.id, action.territoryId, action.count);
+          case 'SKELD_ATTACK_ROLL':
+            return resolveAttackRoll(prev, active.id, action.fromId, action.toId, action.diceCount);
+          case 'SKELD_MOVE_CONQUERED':
+            return moveConqueredTroops(prev, active.id, action.amount);
+          case 'SKELD_ARM_CAMERA_WATCH': {
+            const viewerId = prev.mode === 'vs_ai' ? 0 : active.id;
+            return armCameraWatch(prev, viewerId);
+          }
+          case 'SKELD_FORTIFY':
+            return fortifyTroops(prev, active.id, action.fromId, action.toId, action.amount);
+          case 'SKELD_END_PHASE':
+            return endSkeldPhaseOrTurn(prev, active.id);
+          case 'SKELD_TOGGLE_CONQUEST':
+            return toggleConquestMode(prev);
+          default:
+            return prev;
+        }
+      });
+    },
+    [isLiveSkeldMatch, liveRoom, clientId, sendWs]
+  );
+
+  const dispatchIronAction = useCallback(
+    (action: IronAction) => {
+      if (isLiveIronMatch && liveRoom) {
+        sendWs({
+          type: 'IRON_ACTION',
+          clientId,
+          roomCode: liveRoom.code,
+          action,
+        });
+        return;
+      }
+
+      setLocalIron((prev) => {
+        if (!prev) return prev;
+        switch (action.type) {
+          case 'IRON_PLACE_BLOCK':
+            return placeIronBlock(prev, action.blockType, action.col, action.row, action.dir);
+          case 'IRON_REMOVE_BLOCK':
+            return removeIronBlock(prev, action.col, action.row);
+          case 'IRON_TOGGLE_SANDBOX':
+            return toggleSandboxSetting(prev, action.setting);
+          case 'IRON_QUEUE_SPAWN':
+            return queueSandboxOrWarlordSpawn(prev, action.units, action.spendWarlordPoints);
+          case 'IRON_CLEAR_SPAWN_QUEUE':
+            return clearQueuedSpawns(prev);
+          case 'IRON_BANISH_ENEMIES':
+            return banishAllEnemies(prev);
+          case 'IRON_RESTORE_FORTIFICATIONS':
+            return restoreFortifications(prev);
+          case 'IRON_CLEAR_LAYOUT':
+            return clearIronkeepLayout(prev);
+          case 'IRON_RUN_ROUND':
+            return runIronkeepRound(prev);
+          default:
+            return prev;
+        }
+      });
+    },
+    [isLiveIronMatch, liveRoom, clientId, sendWs]
+  );
+
   const toggleMute = () => {
     soundFX.muted = !muted;
     setMuted(!muted);
@@ -573,6 +748,157 @@ export default function App() {
     return getValidBaronHexes(game);
   }, [game, canActOnTurn]);
 
+  if (activeGame === 'ironkeep') {
+    return (
+      <IronGameView
+        game={ironGame}
+        isLiveMatch={isLiveIronMatch}
+        liveRoom={liveRoom}
+        liveClientId={clientId}
+        myLiveSeatIndex={myLiveSeatIndex}
+        liveError={liveError}
+        wsConnected={wsConnected}
+        initialRoomCode={initialRoomCode}
+        muted={muted}
+        onToggleMute={toggleMute}
+        onSwitchGame={(target) => setActiveGame(target)}
+        onStartLocalGame={(mode) => {
+          setLastLocalIronMode(mode);
+          setLocalIron(createIronkeepGame(mode));
+        }}
+        onReplayLocalGame={() => {
+          setLocalIron(createIronkeepGame(lastLocalIronMode));
+        }}
+        onExitLocalGame={() => setLocalIron(null)}
+        onCreateLiveRoom={({ playerName, mode }) => {
+          sendWs({
+            type: 'CREATE_ROOM',
+            gameId: 'ironkeep',
+            clientId,
+            playerName,
+            maxPlayers: 2,
+            houseRules: { fogOfTheRealm: false, grandCitadel: false },
+            ironMode: mode,
+          });
+        }}
+        onJoinLiveRoom={({ roomCode, playerName }) => {
+          sendWs({
+            type: 'JOIN_ROOM',
+            clientId,
+            roomCode,
+            playerName,
+          });
+        }}
+        onLeaveLiveRoom={() => {
+          if (liveRoom) {
+            sendWs({
+              type: 'LEAVE_ROOM',
+              clientId,
+              roomCode: liveRoom.code,
+            });
+          }
+          setLiveRoom(null);
+          setLiveGame(null);
+          setLiveCyber(null);
+          setLiveSkeld(null);
+          setLiveIron(null);
+          setMyLiveSeatIndex(null);
+        }}
+        onStartLiveRoomGame={() => {
+          if (!liveRoom) return;
+          sendWs({
+            type: 'START_ROOM_GAME',
+            clientId,
+            roomCode: liveRoom.code,
+          });
+        }}
+        onDispatchAction={dispatchIronAction}
+      />
+    );
+  }
+
+  if (activeGame === 'skeld') {
+    return (
+      <SkeldGameView
+        game={skeldGame}
+        isLiveMatch={isLiveSkeldMatch}
+        liveRoom={liveRoom}
+        liveClientId={clientId}
+        myLiveSeatIndex={myLiveSeatIndex}
+        liveError={liveError}
+        wsConnected={wsConnected}
+        initialRoomCode={initialRoomCode}
+        muted={muted}
+        onToggleMute={toggleMute}
+        onSwitchGame={(target) => setActiveGame(target)}
+        onStartLocalGame={(params) => {
+          setLastLocalSkeldConfig(params);
+          setLocalSkeld(createSkeldGame(params));
+        }}
+        onReplayLocalGame={() => {
+          if (lastLocalSkeldConfig) {
+            setLocalSkeld(createSkeldGame(lastLocalSkeldConfig));
+          } else {
+            setLocalSkeld(null);
+          }
+        }}
+        onExitLocalGame={() => setLocalSkeld(null)}
+        onCreateLiveRoom={({ playerName, maxPlayers, rules }) => {
+          sendWs({
+            type: 'CREATE_ROOM',
+            gameId: 'skeld',
+            clientId,
+            playerName,
+            maxPlayers,
+            houseRules: { fogOfTheRealm: false, grandCitadel: false },
+            skeldRules: rules,
+          });
+        }}
+        onJoinLiveRoom={({ roomCode, playerName }) => {
+          sendWs({
+            type: 'JOIN_ROOM',
+            clientId,
+            roomCode,
+            playerName,
+          });
+        }}
+        onLeaveLiveRoom={() => {
+          if (liveRoom) {
+            sendWs({
+              type: 'LEAVE_ROOM',
+              clientId,
+              roomCode: liveRoom.code,
+            });
+          }
+          setLiveRoom(null);
+          setLiveGame(null);
+          setLiveCyber(null);
+          setLiveSkeld(null);
+          setMyLiveSeatIndex(null);
+        }}
+        onUpdateLiveRoomConfig={({ maxPlayers, skeldRules }) => {
+          if (!liveRoom) return;
+          sendWs({
+            type: 'UPDATE_ROOM_CONFIG',
+            clientId,
+            roomCode: liveRoom.code,
+            maxPlayers,
+            skeldRules,
+          });
+        }}
+        onStartLiveRoomGame={() => {
+          if (!liveRoom) return;
+          sendWs({
+            type: 'START_ROOM_GAME',
+            clientId,
+            roomCode: liveRoom.code,
+          });
+        }}
+        onDispatchAction={dispatchSkeldAction}
+      />
+    );
+  }
+
   if (activeGame === 'cyberpump') {
     return (
       <CyberGameView
@@ -586,7 +912,7 @@ export default function App() {
         initialRoomCode={initialRoomCode}
         muted={muted}
         onToggleMute={toggleMute}
-        onSwitchGame={() => setActiveGame('terra_nova')}
+        onSwitchGame={(target) => setActiveGame(target)}
         onStartLocalGame={(params) => {
           setLastLocalCyberConfig(params);
           setLocalCyber(createCyberGame(params));
@@ -628,6 +954,7 @@ export default function App() {
           setLiveRoom(null);
           setLiveGame(null);
           setLiveCyber(null);
+          setLiveSkeld(null);
           setMyLiveSeatIndex(null);
         }}
         onUpdateLiveRoomConfig={({ maxPlayers }) => {
@@ -714,7 +1041,7 @@ export default function App() {
             });
           }}
           onOpenRules={() => setRulesOpen(true)}
-          onSwitchGame={() => setActiveGame('cyberpump')}
+          onSwitchGame={(target) => setActiveGame(target)}
         />
         <RulesModal open={rulesOpen} onClose={() => setRulesOpen(false)} />
       </>

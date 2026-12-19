@@ -52,13 +52,46 @@ import {
   upgradeCitadel,
   upgradeStronghold,
 } from './src/engine/gameEngine.ts';
+import {
+  armCameraWatch,
+  claimTerritory,
+  createSkeldGame,
+  deployInitialTroop,
+  deployReinforcement,
+  endSkeldPhaseOrTurn,
+  fortifyTroops,
+  getActiveSkeldPlayer,
+  moveConqueredTroops,
+  quickAutoSetup,
+  resolveAttackRoll,
+  stepSkeldAi,
+  toggleConquestMode,
+  tradeCardSet,
+} from './src/skeld/engine.ts';
+import { SKELD_CREW_PRESETS } from './src/skeld/boardData.ts';
+import type { SkeldGameState, SkeldRulesConfig } from './src/skeld/types.ts';
 import type { GameState, HouseRules } from './src/types/game.ts';
+import {
+  banishAllEnemies,
+  clearIronkeepLayout,
+  clearQueuedSpawns,
+  createIronkeepGame,
+  placeIronBlock,
+  queueSandboxOrWarlordSpawn,
+  removeIronBlock,
+  restoreFortifications,
+  runIronkeepRound,
+  toggleSandboxSetting,
+} from './src/ironkeep/engine.ts';
+import type { IronGameMode, IronKeepState } from './src/ironkeep/types.ts';
 import type {
   ClientAction,
   CyberAction,
   GameId,
+  IronAction,
   LiveRoomInfo,
   RoomSeat,
+  SkeldAction,
   WsClientMessage,
   WsServerMessage,
 } from './src/types/network.ts';
@@ -72,10 +105,14 @@ interface ServerRoom {
   hostClientId: string;
   maxPlayers: number;
   houseRules: HouseRules;
+  skeldRules: SkeldRulesConfig;
+  ironMode: IronGameMode;
   started: boolean;
   seats: RoomSeat[];
   gameState: GameState | null;
   cyberState: CyberGameState | null;
+  skeldState: SkeldGameState | null;
+  ironState: IronKeepState | null;
   clients: Map<string, WebSocket>;
   botTimer: ReturnType<typeof setTimeout> | null;
   lastActivity: number;
@@ -99,6 +136,13 @@ function defaultBotName(gameId: GameId, seatIndex: number): string {
   if (gameId === 'cyberpump') {
     const t = AVATAR_TOKENS[seatIndex % AVATAR_TOKENS.length];
     return `${t.defaultCorp} (Bot)`;
+  }
+  if (gameId === 'skeld') {
+    const c = SKELD_CREW_PRESETS[seatIndex % SKELD_CREW_PRESETS.length];
+    return `${c.defaultName} (Bot)`;
+  }
+  if (gameId === 'ironkeep') {
+    return seatIndex === 0 ? 'Ironkeep Defender' : 'Crimson Warlord (Open)';
   }
   const p = NOBLE_PRESETS[seatIndex % NOBLE_PRESETS.length];
   return `${p.defaultName} (Bot)`;
@@ -134,6 +178,8 @@ function toRoomInfo(room: ServerRoom): LiveRoomInfo {
     hostClientId: room.hostClientId,
     maxPlayers: room.maxPlayers,
     houseRules: room.houseRules,
+    skeldRules: room.skeldRules,
+    ironMode: room.ironMode,
     started: room.started,
     seats: room.seats,
   };
@@ -155,6 +201,8 @@ function broadcastRoom(room: ServerRoom): void {
       mySeatIndex: seat ? seat.seatIndex : null,
       gameState: room.gameState,
       cyberState: room.cyberState,
+      skeldState: room.skeldState,
+      ironState: room.ironState,
     });
   });
 }
@@ -221,6 +269,24 @@ function scheduleBotStepIfNeeded(room: ServerRoom): void {
           scheduleBotStepIfNeeded(room);
         }
       }, 680);
+    }
+    return;
+  }
+
+  if (room.gameId === 'skeld' && room.skeldState) {
+    const state = room.skeldState;
+    if (state.phase === 'GAME_OVER') return;
+    const active = getActiveSkeldPlayer(state);
+    if (!active.isHuman) {
+      room.botTimer = setTimeout(() => {
+        if (!room.skeldState) return;
+        const next = stepSkeldAi(room.skeldState);
+        if (next !== room.skeldState) {
+          room.skeldState = next;
+          broadcastRoom(room);
+          scheduleBotStepIfNeeded(room);
+        }
+      }, 560);
     }
   }
 }
@@ -339,6 +405,71 @@ function applyCyberAction(
   }
 }
 
+function applySkeldAction(
+  state: SkeldGameState,
+  seatIndex: number,
+  action: SkeldAction
+): SkeldGameState {
+  switch (action.type) {
+    case 'SKELD_CLAIM_TERRITORY':
+      return claimTerritory(state, seatIndex, action.territoryId);
+    case 'SKELD_DEPLOY_INITIAL':
+      return deployInitialTroop(state, seatIndex, action.territoryId, action.count);
+    case 'SKELD_QUICK_SETUP':
+      return quickAutoSetup(state);
+    case 'SKELD_TRADE_CARDS':
+      return tradeCardSet(state, seatIndex, action.cardIds);
+    case 'SKELD_DEPLOY_REINFORCEMENT':
+      return deployReinforcement(state, seatIndex, action.territoryId, action.count);
+    case 'SKELD_ATTACK_ROLL':
+      return resolveAttackRoll(state, seatIndex, action.fromId, action.toId, action.diceCount);
+    case 'SKELD_MOVE_CONQUERED':
+      return moveConqueredTroops(state, seatIndex, action.amount);
+    case 'SKELD_ARM_CAMERA_WATCH':
+      return armCameraWatch(state, seatIndex);
+    case 'SKELD_FORTIFY':
+      return fortifyTroops(state, seatIndex, action.fromId, action.toId, action.amount);
+    case 'SKELD_END_PHASE':
+      return endSkeldPhaseOrTurn(state, seatIndex);
+    case 'SKELD_TOGGLE_CONQUEST':
+      return toggleConquestMode(state);
+    default:
+      return state;
+  }
+}
+
+function applyIronAction(
+  state: IronKeepState,
+  seatIndex: number,
+  action: IronAction
+): IronKeepState {
+  switch (action.type) {
+    case 'IRON_PLACE_BLOCK':
+      if (seatIndex !== 0) return state;
+      return placeIronBlock(state, action.blockType, action.col, action.row, action.dir);
+    case 'IRON_REMOVE_BLOCK':
+      if (seatIndex !== 0) return state;
+      return removeIronBlock(state, action.col, action.row);
+    case 'IRON_TOGGLE_SANDBOX':
+      return toggleSandboxSetting(state, action.setting);
+    case 'IRON_QUEUE_SPAWN':
+      if (state.mode === 'attack_hotseat' && seatIndex !== 1) return state;
+      return queueSandboxOrWarlordSpawn(state, action.units, action.spendWarlordPoints);
+    case 'IRON_CLEAR_SPAWN_QUEUE':
+      return clearQueuedSpawns(state);
+    case 'IRON_BANISH_ENEMIES':
+      return banishAllEnemies(state);
+    case 'IRON_RESTORE_FORTIFICATIONS':
+      return restoreFortifications(state);
+    case 'IRON_CLEAR_LAYOUT':
+      return clearIronkeepLayout(state);
+    case 'IRON_RUN_ROUND':
+      return runIronkeepRound(state);
+    default:
+      return state;
+  }
+}
+
 async function startServer() {
   const app = express();
   const server = http.createServer(app);
@@ -373,8 +504,17 @@ async function startServer() {
 
       if (msg.type === 'CREATE_ROOM') {
         const code = generateRoomCode();
-        const gameId: GameId = msg.gameId === 'cyberpump' ? 'cyberpump' : 'terra_nova';
-        const maxPlayers = Math.min(4, Math.max(2, msg.maxPlayers || 4));
+        const gameId: GameId =
+          msg.gameId === 'cyberpump'
+            ? 'cyberpump'
+            : msg.gameId === 'skeld'
+            ? 'skeld'
+            : msg.gameId === 'ironkeep'
+            ? 'ironkeep'
+            : 'terra_nova';
+        const maxLimit = gameId === 'skeld' ? 5 : gameId === 'ironkeep' ? 2 : 4;
+        const maxPlayers =
+          gameId === 'ironkeep' ? 2 : Math.min(maxLimit, Math.max(2, msg.maxPlayers || 4));
         const seats = buildSeats(gameId, maxPlayers, []);
         seats[0] = {
           seatIndex: 0,
@@ -382,6 +522,10 @@ async function startServer() {
             msg.playerName.trim() ||
             (gameId === 'cyberpump'
               ? AVATAR_TOKENS[0].defaultCorp
+              : gameId === 'skeld'
+              ? SKELD_CREW_PRESETS[0].defaultName
+              : gameId === 'ironkeep'
+              ? 'Ironkeep Defender'
               : NOBLE_PRESETS[0].defaultName),
           isBot: false,
           connected: true,
@@ -394,10 +538,18 @@ async function startServer() {
           hostClientId: msg.clientId,
           maxPlayers,
           houseRules: msg.houseRules,
+          skeldRules: msg.skeldRules ?? {
+            conquestMode: true,
+            ambushAdvantage: true,
+            quickDeploy: false,
+          },
+          ironMode: msg.ironMode ?? 'attack_hotseat',
           started: false,
           seats,
           gameState: null,
           cyberState: null,
+          skeldState: null,
+          ironState: null,
           clients: new Map([[msg.clientId, ws]]),
           botTimer: null,
           lastActivity: Date.now(),
@@ -467,6 +619,10 @@ async function startServer() {
           msg.playerName.trim() ||
           (room.gameId === 'cyberpump'
             ? AVATAR_TOKENS[botSeat.seatIndex % AVATAR_TOKENS.length].defaultCorp
+            : room.gameId === 'skeld'
+            ? SKELD_CREW_PRESETS[botSeat.seatIndex % SKELD_CREW_PRESETS.length].defaultName
+            : room.gameId === 'ironkeep'
+            ? 'Crimson Warlord'
             : NOBLE_PRESETS[botSeat.seatIndex % NOBLE_PRESETS.length].defaultName);
 
         room.clients.set(msg.clientId, ws);
@@ -500,12 +656,16 @@ async function startServer() {
         const room = rooms.get(msg.roomCode);
         if (!room || room.started || room.hostClientId !== msg.clientId) return;
         if (typeof msg.maxPlayers === 'number') {
-          const clamped = Math.min(4, Math.max(2, msg.maxPlayers));
+          const maxLimit = room.gameId === 'skeld' ? 5 : 4;
+          const clamped = Math.min(maxLimit, Math.max(2, msg.maxPlayers));
           room.maxPlayers = clamped;
           room.seats = buildSeats(room.gameId, clamped, room.seats);
         }
         if (msg.houseRules) {
           room.houseRules = msg.houseRules;
+        }
+        if (msg.skeldRules) {
+          room.skeldRules = msg.skeldRules;
         }
         room.lastActivity = Date.now();
         broadcastRoom(room);
@@ -527,6 +687,18 @@ async function startServer() {
               isHuman: !s.isBot,
             })),
           });
+        } else if (room.gameId === 'skeld') {
+          room.skeldState = createSkeldGame({
+            mode: 'hotseat',
+            playerConfigs: room.seats.map((s, idx) => ({
+              name: s.name,
+              suitId: SKELD_CREW_PRESETS[idx % SKELD_CREW_PRESETS.length].id,
+              isHuman: !s.isBot,
+            })),
+            rules: room.skeldRules,
+          });
+        } else if (room.gameId === 'ironkeep') {
+          room.ironState = createIronkeepGame(room.ironMode);
         } else {
           room.gameState = createNewGame({
             mode: 'hotseat',
@@ -579,6 +751,45 @@ async function startServer() {
           room.cyberState = next;
           broadcastRoom(room);
           scheduleBotStepIfNeeded(room);
+        }
+        return;
+      }
+
+      if (msg.type === 'SKELD_ACTION') {
+        const room = rooms.get(msg.roomCode);
+        if (!room || !room.skeldState) return;
+        const seat = room.seats.find((s) => s.clientId === msg.clientId);
+        if (!seat) return;
+
+        room.lastActivity = Date.now();
+        const next = applySkeldAction(
+          room.skeldState,
+          seat.seatIndex,
+          msg.action
+        );
+        if (next !== room.skeldState) {
+          room.skeldState = next;
+          broadcastRoom(room);
+          scheduleBotStepIfNeeded(room);
+        }
+        return;
+      }
+
+      if (msg.type === 'IRON_ACTION') {
+        const room = rooms.get(msg.roomCode);
+        if (!room || !room.ironState) return;
+        const seat = room.seats.find((s) => s.clientId === msg.clientId);
+        if (!seat) return;
+
+        room.lastActivity = Date.now();
+        const next = applyIronAction(
+          room.ironState,
+          seat.seatIndex,
+          msg.action
+        );
+        if (next !== room.ironState) {
+          room.ironState = next;
+          broadcastRoom(room);
         }
       }
     });

@@ -14,7 +14,7 @@ import {
   VolumeX,
   Wifi,
 } from 'lucide-react';
-import type { LiveRoomInfo } from '../types/network.ts';
+import type { GameId, LiveRoomInfo } from '../types/network.ts';
 import { AVATAR_TOKENS, BOARD_SPACES, GROUP_META } from './boardData.ts';
 import { CyberAvatarGlyph, CyberBoard } from './CyberBoard.tsx';
 import { CircuitDicePreviewThumb, CircuitNodeDieFace } from './CyberDice.tsx';
@@ -51,7 +51,7 @@ interface CyberGameViewProps {
   initialRoomCode: string;
   muted: boolean;
   onToggleMute: () => void;
-  onSwitchGame: () => void;
+  onSwitchGame: (target: GameId) => void;
   onStartLocalGame: (params: {
     mode: 'vs_ai' | 'hotseat';
     playerConfigs: CyberPlayerInput[];
@@ -205,13 +205,29 @@ export const CyberGameView: React.FC<CyberGameViewProps> = ({
           </div>
           <div className="flex items-center gap-3 shrink-0">
             {!liveRoom && (
-              <button
-                type="button"
-                onClick={onSwitchGame}
-                className="px-3 py-1.5 rounded border border-[#264b78] bg-[#0e1f38] hover:border-[#38bdf8] text-xs font-bold text-[#bde0ff] cursor-pointer whitespace-nowrap shrink-0"
-              >
-                Play Terra Nova (Catan)
-              </button>
+              <>
+                <button
+                  type="button"
+                  onClick={() => onSwitchGame('ironkeep')}
+                  className="px-3 py-1.5 rounded border border-[#78350f] bg-[#2a1a0d] hover:border-[#fbbf24] text-xs font-bold text-[#fde68a] cursor-pointer whitespace-nowrap shrink-0"
+                >
+                  Ironkeep Siege
+                </button>
+                <button
+                  type="button"
+                  onClick={() => onSwitchGame('skeld')}
+                  className="px-3 py-1.5 rounded border border-[#7f1d1d] bg-[#2c1118] hover:border-[#ef4444] text-xs font-bold text-[#fecaca] cursor-pointer whitespace-nowrap shrink-0"
+                >
+                  Risk: The Skeld
+                </button>
+                <button
+                  type="button"
+                  onClick={() => onSwitchGame('terra_nova')}
+                  className="px-3 py-1.5 rounded border border-[#264b78] bg-[#0e1f38] hover:border-[#38bdf8] text-xs font-bold text-[#bde0ff] cursor-pointer whitespace-nowrap shrink-0"
+                >
+                  Play Terra Nova (Catan)
+                </button>
+              </>
             )}
             <button
               type="button"

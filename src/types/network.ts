@@ -1,7 +1,16 @@
 import type { CyberGameState, CyberTradeOffer } from '../cyberpump/types.ts';
+import type {
+  IronBuildingId,
+  IronDirection,
+  IronEnemyType,
+  IronGameMode,
+  IronKeepState,
+  IronSandboxConfig,
+} from '../ironkeep/types.ts';
+import type { SkeldGameState, SkeldRulesConfig } from '../skeld/types.ts';
 import type { GameState, HouseRules, PlayerResources, ResourceType, TradeOffer } from './game.ts';
 
-export type GameId = 'terra_nova' | 'cyberpump';
+export type GameId = 'terra_nova' | 'cyberpump' | 'skeld' | 'ironkeep';
 
 export interface RoomSeat {
   seatIndex: number;
@@ -17,6 +26,8 @@ export interface LiveRoomInfo {
   hostClientId: string;
   maxPlayers: number;
   houseRules: HouseRules;
+  skeldRules?: SkeldRulesConfig;
+  ironMode?: IronGameMode;
   started: boolean;
   seats: RoomSeat[];
 }
@@ -60,6 +71,34 @@ export type CyberAction =
   | { type: 'CYBER_RESOLVE_TRADE'; accept: boolean }
   | { type: 'CYBER_END_TURN' };
 
+export type SkeldAction =
+  | { type: 'SKELD_CLAIM_TERRITORY'; territoryId: string }
+  | { type: 'SKELD_DEPLOY_INITIAL'; territoryId: string; count: number }
+  | { type: 'SKELD_QUICK_SETUP' }
+  | { type: 'SKELD_TRADE_CARDS'; cardIds: string[] }
+  | { type: 'SKELD_DEPLOY_REINFORCEMENT'; territoryId: string; count: number }
+  | { type: 'SKELD_ATTACK_ROLL'; fromId: string; toId: string; diceCount: number }
+  | { type: 'SKELD_MOVE_CONQUERED'; amount: number }
+  | { type: 'SKELD_ARM_CAMERA_WATCH' }
+  | { type: 'SKELD_FORTIFY'; fromId: string; toId: string; amount: number }
+  | { type: 'SKELD_END_PHASE' }
+  | { type: 'SKELD_TOGGLE_CONQUEST' };
+
+export type IronAction =
+  | { type: 'IRON_PLACE_BLOCK'; blockType: IronBuildingId; col: number; row: number; dir: IronDirection }
+  | { type: 'IRON_REMOVE_BLOCK'; col: number; row: number }
+  | { type: 'IRON_TOGGLE_SANDBOX'; setting: keyof IronSandboxConfig }
+  | {
+      type: 'IRON_QUEUE_SPAWN';
+      units: Array<{ type: IronEnemyType; count: number; col?: number; row?: number }>;
+      spendWarlordPoints?: boolean;
+    }
+  | { type: 'IRON_CLEAR_SPAWN_QUEUE' }
+  | { type: 'IRON_BANISH_ENEMIES' }
+  | { type: 'IRON_RESTORE_FORTIFICATIONS' }
+  | { type: 'IRON_CLEAR_LAYOUT' }
+  | { type: 'IRON_RUN_ROUND' };
+
 export type WsClientMessage =
   | {
       type: 'CREATE_ROOM';
@@ -68,6 +107,8 @@ export type WsClientMessage =
       playerName: string;
       maxPlayers: number;
       houseRules: HouseRules;
+      skeldRules?: SkeldRulesConfig;
+      ironMode?: IronGameMode;
     }
   | {
       type: 'JOIN_ROOM';
@@ -86,6 +127,8 @@ export type WsClientMessage =
       roomCode: string;
       maxPlayers?: number;
       houseRules?: HouseRules;
+      skeldRules?: SkeldRulesConfig;
+      ironMode?: IronGameMode;
     }
   | {
       type: 'START_ROOM_GAME';
@@ -103,6 +146,18 @@ export type WsClientMessage =
       clientId: string;
       roomCode: string;
       action: CyberAction;
+    }
+  | {
+      type: 'SKELD_ACTION';
+      clientId: string;
+      roomCode: string;
+      action: SkeldAction;
+    }
+  | {
+      type: 'IRON_ACTION';
+      clientId: string;
+      roomCode: string;
+      action: IronAction;
     };
 
 export type WsServerMessage =
@@ -112,6 +167,8 @@ export type WsServerMessage =
       mySeatIndex: number | null;
       gameState: GameState | null;
       cyberState: CyberGameState | null;
+      skeldState: SkeldGameState | null;
+      ironState: IronKeepState | null;
     }
   | {
       type: 'ERROR';
